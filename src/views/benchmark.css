@@ -44,7 +44,7 @@
 }
 .benchmark-filter-grid {
   display: grid;
-  grid-template-columns: 1fr 1.35fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 20px;
 }
 .benchmark-field {
@@ -139,6 +139,15 @@
   font-weight: 400;
   margin-top: 3px;
 }
+.result-value {
+  text-align: right;
+}
+.result-standing {
+  display: block;
+  color: #657482;
+  font-size: 11px;
+  margin-top: 3px;
+}
 .result-language {
   color: #405263;
   font-size: 12px;
@@ -147,7 +156,7 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 13px;
 }
-.http-error-indicator {
+.error-indicator {
   border: 1px solid #ecc79a;
   width: 20px;
   height: 20px;
@@ -159,7 +168,7 @@
   cursor: help;
   padding: 0;
 }
-.http-error-list {
+.error-list {
   margin: 8px 0 0;
   padding-left: 18px;
 }
@@ -364,7 +373,7 @@
   .benchmark-filter-grid {
     grid-template-columns: 1fr 1fr;
   }
-  .benchmark-filter-grid .benchmark-field:last-child {
+  .benchmark-filter-grid .benchmark-field:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
   .comparison-charts {

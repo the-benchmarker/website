@@ -114,7 +114,7 @@ const frameworkPage = (framework, benchmark) => {
 <li>Framework version: ${escapeHtml(framework.version)}</li>
 ${framework.website ? `<li>Website: <a href="${escapeHtml(framework.website)}" rel="nofollow">${escapeHtml(framework.website)}</a></li>` : ""}
 <li><a href="/compare?f=${encodeURIComponent(
-    framework.label,
+    `${framework.language.label}/${framework.label}`,
   )}">Compare ${escapeHtml(framework.label)} &rarr;</a></li>
 </ul>
 <h2>Throughput, latency &amp; reliability</h2>
@@ -499,7 +499,7 @@ const llms = (benchmark) => {
 
 > Throughput and latency of ${benchmark.frameworks.length} web frameworks in ${
     benchmark.languages.length
-  } languages, all serving the same two routes from a Docker container, measured with zrk (8 threads, 15 seconds) at concurrency ${CONCURRENCIES.join(
+  } languages, all serving the same two routes from a Docker container, measured with zrk (12 threads, 15 seconds) at concurrency ${CONCURRENCIES.join(
     ", ",
   )}. Run by The Benchmarker. Data of ${benchmark.updatedAtDate}.
 
@@ -548,7 +548,7 @@ const llmsFull = (benchmark) => {
     `# Web Frameworks Benchmark, full results`,
     ``,
     `Data of ${benchmark.updatedAtDate}. ${benchmark.frameworks.length} frameworks, ${benchmark.languages.length} languages.`,
-    `Measured with zrk, 8 threads, 8s timeout, 15s per run, at concurrency ${CONCURRENCIES.join(", ")}.`,
+    `Measured with zrk, 12 threads, 8s timeout, 15s per run, at concurrency ${CONCURRENCIES.join(", ")}.`,
     `Hardware: ${benchmark.hardware?.cpus ?? "?"} cores (${
       benchmark.hardware?.cpu_name ?? "unknown CPU"
     }), ${benchmark.hardware?.os?.sysname ?? "Linux"}.`,

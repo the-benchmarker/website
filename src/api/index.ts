@@ -1,5 +1,5 @@
 import camelcaseKeys from "camelcase-keys";
-import { COMPARED_METRICS, CONCURRENCIES } from "../common/data";
+import { availableMetrics, CONCURRENCIES } from "../common/data";
 
 interface BenchmarkData {
   data: Benchmark[];
@@ -44,6 +44,8 @@ interface Framework {
   version: number | string;
   language: string;
   website: string;
+  /** The benchmark scenario it implements. Older runs do not report it. */
+  specs?: "v1" | "v2";
 }
 
 interface Language {
@@ -130,14 +132,7 @@ export const getBenchmarkData = async (
     };
   });
 
-  const requiredLabels = COMPARED_METRICS.map(({ key }) => key).filter(
-    (label) =>
-      benchmarks.some((benchmark) =>
-        CONCURRENCIES.some((concurrency) =>
-          Number.isFinite(benchmark[`level${concurrency}`][label]),
-        ),
-      ),
-  );
+  const requiredLabels = availableMetrics(benchmarks).map(({ key }) => key);
 
   return {
     updatedAt: data.updatedAt,

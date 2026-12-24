@@ -173,7 +173,7 @@ ${crumbHtml(trail)}
 ${body}
 </main>
 <footer><div class="container">
-<p>Measured with <a href="https://zoxy.io/zrk/">zrk</a> (8 threads, 8s timeout, 15s per run)
+<p>Measured with <a href="https://zoxy.io/zrk/">zrk</a> (12 threads, 8s timeout, 15s per run)
 at concurrency ${CONCURRENCIES.join(", ")}, on ${escapeHtml(
   benchmark.hardware?.cpus ?? "?",
 )} cores (${escapeHtml(

@@ -1,4 +1,4 @@
-import type { MetricTypes } from "../api";
+import type { Benchmark, MetricTypes } from "../api";
 import { formatLatency, formatThousandSeparated } from "./formatter";
 
 export type ComparedMetric = {
@@ -66,3 +66,16 @@ export const COMPARED_METRICS: ComparedMetric[] = [
     format: formatLatency,
   },
 ];
+
+// The metrics this dataset carries: a run does not have to report all of them.
+export const availableMetrics = (benchmarks: Benchmark[]): ComparedMetric[] =>
+  COMPARED_METRICS.filter(({ key }) =>
+    benchmarks.some((benchmark) =>
+      CONCURRENCIES.some((concurrency) =>
+        Number.isFinite(benchmark[`level${concurrency}`][key]),
+      ),
+    ),
+  );
+
+export const isLatencyMetric = (key: MetricTypes) =>
+  key !== "totalRequestsPerS";

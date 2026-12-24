@@ -16,11 +16,13 @@ import FrameworkSelector, {
   type SelectOptionFramework,
 } from "../components/FrameworkSelector";
 import type { BenchmarkDataSet } from "../App";
-import type { MetricTypes } from "../api";
 import {
-  COMPARED_METRICS,
+  availableMetrics,
   CONCURRENCIES,
   type ComparedMetric,
+  frameworkKey,
+  isLatencyMetric,
+  selectFrameworks,
 } from "../common";
 import { parseAsArrayOf, parseAsString, useQueryState } from "nuqs";
 import "./benchmark.css";
@@ -66,37 +68,41 @@ function CompareFramework({ benchmarks }: Props) {
   const frameworkOptions = useMemo<SelectOptionFramework[]>(
     () =>
       benchmarks.map((b) => ({
-        value: b.framework.label,
+        value: frameworkKey(b),
         label: `${b.language.label} - ${b.framework.label} (${b.framework.version})`,
         color: b.color,
       })),
     [benchmarks],
   );
 
-  const frameworks = useMemo(
-    () =>
-      frameworkParams
-        .map((value) =>
-          frameworkOptions.find((option) => option.value === value),
-        )
-        .filter((option): option is SelectOptionFramework => !!option)
-        .map((option, index) => ({ ...option, color: comparisonColor(index) })),
-    [frameworkParams, frameworkOptions],
-  );
+  const metrics = useMemo(() => availableMetrics(benchmarks), [benchmarks]);
 
-  const selectedBenchmarks = useMemo(
+  const selectedBenchmarks = useMemo(() => {
+    const selected = selectFrameworks(benchmarks, frameworkParams);
+
+    return selected.map((benchmark, index) => ({
+      ...benchmark,
+      // Name the language where two of the selected frameworks share a name.
+      label: selected.some(
+        (other) =>
+          other !== benchmark &&
+          other.framework.label === benchmark.framework.label,
+      )
+        ? `${benchmark.language.label} - ${benchmark.label}`
+        : benchmark.label,
+      color: comparisonColor(index),
+      backgroundColor: comparisonColor(index),
+    }));
+  }, [benchmarks, frameworkParams]);
+
+  const frameworks = useMemo<SelectOptionFramework[]>(
     () =>
-      frameworkParams
-        .map((framework) =>
-          benchmarks.find((b) => b.framework.label === framework),
-        )
-        .filter((b): b is BenchmarkDataSet => !!b)
-        .map((benchmark, index) => ({
-          ...benchmark,
-          color: comparisonColor(index),
-          backgroundColor: comparisonColor(index),
-        })),
-    [benchmarks, frameworkParams],
+      selectedBenchmarks.map((b) => ({
+        value: frameworkKey(b),
+        label: `${b.language.label} - ${b.framework.label} (${b.framework.version})`,
+        color: b.color,
+      })),
+    [selectedBenchmarks],
   );
 
   const charts = useMemo<ChartsData>(() => {
@@ -106,7 +112,7 @@ function CompareFramework({ benchmarks }: Props) {
       (c) => `${!isMobile ? "Concurrency " : ""}${c}`,
     );
 
-    return COMPARED_METRICS.map((metric) => {
+    return metrics.map((metric) => {
       const datasets = selectedBenchmarks.map((b) => ({
         ...b,
         borderRadius: 4,
@@ -138,7 +144,7 @@ function CompareFramework({ benchmarks }: Props) {
         },
       };
     });
-  }, [selectedBenchmarks]);
+  }, [selectedBenchmarks, metrics]);
 
   useEffect(() => {
     const hash = window.location.hash.substring(1);
@@ -217,7 +223,7 @@ function CompareFramework({ benchmarks }: Props) {
           </p>
           <div className="comparison-empty-facts">
             <span>3 concurrency levels</span>
-            <span>9 performance metrics</span>
+            <span>{metrics.length} performance metrics</span>
             <span>Open benchmark data</span>
           </div>
           <Link className="button button-secondary" to={resultsHref}>
@@ -391,6 +397,7 @@ function CompareFramework({ benchmarks }: Props) {
                         <th scope="row">
                           {benchmark.framework.label}{" "}
                           <span className="result-version">
+                            {benchmark.language.label}{" "}
                             {benchmark.framework.version}
                           </span>
                         </th>
@@ -428,18 +435,5 @@ function CompareFramework({ benchmarks }: Props) {
     </div>
   );
 }
-
-const LATENCY_METRICS: MetricTypes[] = [
-  "percentile50",
-  "percentile75",
-  "percentile90",
-  "percentile99",
-  "percentile99999",
-  "averageLatency",
-  "minimumLatency",
-  "maximumLatency",
-];
-
-const isLatencyMetric = (key: MetricTypes) => LATENCY_METRICS.includes(key);
 
 export default CompareFramework;
