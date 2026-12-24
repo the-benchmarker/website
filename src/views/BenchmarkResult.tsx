@@ -6,9 +6,18 @@ import { Tooltip } from "react-tooltip";
 import FrameworkSelector, {
   type SelectOptionFramework,
 } from "../components/FrameworkSelector";
-import HttpErrorsTooltip from "../components/HttpErrorsTooltip";
+import ErrorsTooltip from "../components/ErrorsTooltip";
 import type { Benchmark } from "../api";
-import { COMPARED_METRICS, CONCURRENCIES, type SelectOption } from "../common";
+import {
+  availableMetrics,
+  COMPARED_METRICS,
+  CONCURRENCIES,
+  describeErrors,
+  frameworkKey,
+  isLatencyMetric,
+  selectFrameworks,
+  type SelectOption,
+} from "../common";
 import {
   parseAsArrayOf,
   parseAsBoolean,
@@ -18,15 +27,10 @@ import {
 } from "nuqs";
 import "./benchmark.css";
 
-const defaultMetric = {
-  label: "Requests / Second",
-  value: "totalRequestsPerS",
-};
-
-const metricOptions = COMPARED_METRICS.map((m) => ({
-  label: m.title,
-  value: m.key,
-}));
+const frameworkOption = (b: Benchmark): SelectOptionFramework => ({
+  value: frameworkKey(b),
+  label: `${b.language.label} - ${b.framework.label} (${b.framework.version})`,
+});
 
 const staticColumns: TableColumn<Benchmark>[] = [
   {
@@ -37,11 +41,7 @@ const staticColumns: TableColumn<Benchmark>[] = [
     grow: 1.5,
     cell: (b) => {
       const id = `tooltip-${b.id}`;
-      const httpErrors = [
-        b.level64.httpErrors,
-        b.level256.httpErrors,
-        b.level512.httpErrors,
-      ];
+      const errors = describeErrors(b);
 
       return (
         <div className="result-framework">
@@ -51,14 +51,14 @@ const staticColumns: TableColumn<Benchmark>[] = [
             </a>
             <span className="result-version">v{b.framework.version}</span>
           </div>
-          {httpErrors.some((e) => e > 0) && (
+          {errors.length > 0 && (
             <button
               type="button"
-              className="http-error-indicator tooltip-trigger"
+              className="error-indicator tooltip-trigger"
               id={id}
-              aria-label={`HTTP errors for ${b.framework.label}: ${httpErrors.map((count, index) => `${count} at concurrency ${CONCURRENCIES[index]}`).join(", ")}`}
+              aria-label={`Errors recorded for ${b.framework.label}: ${errors.join("; ")}`}
               data-tooltip-place="right"
-              data-tooltip-content={JSON.stringify(httpErrors)}
+              data-tooltip-content={JSON.stringify(errors)}
             >
               !
             </button>
@@ -101,7 +101,8 @@ function BenchmarkResult({ benchmarks }: Props) {
   );
   const [metricParam, setMetricParam] = useQueryState("metric");
   const [sortParams, setSortParams] = useQueryStates({
-    asc: parseAsBoolean.withDefault(false),
+    // Unset means best first, which depends on the metric.
+    asc: parseAsBoolean,
     orderBy: parseAsString.withDefault("level64"),
   });
 
@@ -128,25 +129,17 @@ function BenchmarkResult({ benchmarks }: Props) {
     [languageOptions, languageParams],
   );
 
-  const frameworks = useMemo(() => {
-    return benchmarks
-      .map((b) => ({
-        value: b.framework.label,
-        label: `${b.language.label} - ${b.framework.label} (${b.framework.version})`,
-      }))
-      .filter((framework) => frameworkParams.includes(framework.value));
-  }, [benchmarks, frameworkParams]);
+  const frameworks = useMemo(
+    () => selectFrameworks(benchmarks, frameworkParams).map(frameworkOption),
+    [benchmarks, frameworkParams],
+  );
 
-  const metric = useMemo(() => {
-    const value = metricParam || defaultMetric.value;
-
-    return metricOptions.find((m) => m.value === value) || defaultMetric;
-  }, [metricParam]);
+  const metrics = useMemo(() => availableMetrics(benchmarks), [benchmarks]);
+  const comparedMetric =
+    metrics.find(({ key }) => key === metricParam) ?? COMPARED_METRICS[0];
 
   const columns = useMemo<TableColumn<Benchmark>[]>(() => {
-    const { key, format, round } = COMPARED_METRICS.find(
-      ({ key }) => key === metric.value,
-    )!;
+    const { key, format, round } = comparedMetric;
 
     const dynamicColumns = CONCURRENCIES.map((c) => ({
       id: `level${c}`,
@@ -171,7 +164,7 @@ function BenchmarkResult({ benchmarks }: Props) {
     }));
 
     return [...staticColumns, ...dynamicColumns];
-  }, [metric]);
+  }, [comparedMetric]);
 
   const tableData = useMemo(() => {
     if (!frameworks.length && !languages.length) {
@@ -184,7 +177,7 @@ function BenchmarkResult({ benchmarks }: Props) {
     return benchmarks.filter(
       (b) =>
         languageValues.has(b.language.label) ||
-        frameworkValues.has(b.framework.label),
+        frameworkValues.has(frameworkKey(b)),
     );
   }, [benchmarks, frameworks, languages]);
 
@@ -206,6 +199,8 @@ function BenchmarkResult({ benchmarks }: Props) {
 
   const onMetricChange = (option: SelectOption | null) => {
     setMetricParam(option?.value.toString() || "");
+    // The other metrics may want the opposite direction.
+    setSortParams({ asc: null });
   };
 
   const onTableSort = (
@@ -223,7 +218,8 @@ function BenchmarkResult({ benchmarks }: Props) {
     setLanguageParams([]);
   };
 
-  const isThroughput = metric.value === "totalRequestsPerS";
+  const isThroughput = !isLatencyMetric(comparedMetric.key);
+  const metricOptions = metrics.map((m) => ({ label: m.title, value: m.key }));
   const hasFilters = frameworkParams.length > 0 || languageParams.length > 0;
 
   return (
@@ -277,10 +273,7 @@ function BenchmarkResult({ benchmarks }: Props) {
             <FrameworkSelector
               inputId="result-frameworks"
               value={frameworks}
-              options={benchmarks.map((b) => ({
-                value: b.framework.label,
-                label: `${b.language.label} - ${b.framework.label} (${b.framework.version})`,
-              }))}
+              options={benchmarks.map(frameworkOption)}
               disableStyle
               onChange={onFrameworksChange}
             />
@@ -291,7 +284,7 @@ function BenchmarkResult({ benchmarks }: Props) {
               inputId="result-metric"
               instanceId="result-metric"
               onChange={onMetricChange}
-              value={metric}
+              value={metricOptions.find((m) => m.value === comparedMetric.key)}
               options={metricOptions}
               isSearchable={false}
               classNamePrefix="select"
@@ -308,7 +301,7 @@ function BenchmarkResult({ benchmarks }: Props) {
         anchorSelect=".tooltip-trigger"
         style={{ zIndex: 9999 }}
         render={({ content }) =>
-          content ? <HttpErrorsTooltip errorsString={content} /> : null
+          content ? <ErrorsTooltip errorsString={content} /> : null
         }
       />
 
@@ -318,7 +311,7 @@ function BenchmarkResult({ benchmarks }: Props) {
       >
         <div className="benchmark-table-heading">
           <div>
-            <h2>{metric.label}</h2>
+            <h2>{comparedMetric.title}</h2>
             <p aria-live="polite">
               {tableData.length} of {benchmarks.length} frameworks ·{" "}
               {isThroughput ? "requests per second" : "milliseconds (ms)"}
@@ -330,6 +323,8 @@ function BenchmarkResult({ benchmarks }: Props) {
           </span>
         </div>
         <DataTable
+          // The table reads its default sort only when it mounts.
+          key={comparedMetric.key}
           columns={columns}
           pagination
           paginationPerPage={25}
@@ -339,7 +334,7 @@ function BenchmarkResult({ benchmarks }: Props) {
           onSort={onTableSort}
           data={tableData}
           defaultSortFieldId={sortParams.orderBy}
-          defaultSortAsc={sortParams.asc}
+          defaultSortAsc={sortParams.asc ?? !isThroughput}
           noHeader
           highlightOnHover
           noDataComponent={

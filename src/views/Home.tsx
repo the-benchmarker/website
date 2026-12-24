@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Benchmark, Hardware } from "../api";
-import { CONCURRENCIES } from "../common";
+import { CONCURRENCIES, frameworkKey } from "../common";
 
 interface Props {
   updateDate: string;
@@ -124,7 +124,7 @@ export default function Home({
                       <div>
                         <Link
                           to={resultsUrl({
-                            f: entry.framework.label,
+                            f: frameworkKey(entry),
                             orderBy: level,
                           })}
                         >
@@ -273,7 +273,7 @@ export default function Home({
             </div>
             <div>
               <dt>threads</dt>
-              <dd>8</dd>
+              <dd>12</dd>
             </div>
             <div>
               <dt>duration</dt>
@@ -286,6 +286,10 @@ export default function Home({
             <div>
               <dt>concurrency</dt>
               <dd>[64, 256, 512]</dd>
+            </div>
+            <div>
+              <dt>server_cpus</dt>
+              <dd>4</dd>
             </div>
             <div>
               <dt>environment</dt>
@@ -312,7 +316,7 @@ export default function Home({
               <dt>Processor</dt>
               <dd>
                 {hardware.cpuName}
-                <span>{hardware.cpus} CPU cores</span>
+                <span>{hardware.cpus} logical CPUs</span>
               </dd>
             </div>
             <div>

@@ -147,7 +147,7 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 13px;
 }
-.http-error-indicator {
+.error-indicator {
   border: 1px solid #ecc79a;
   width: 20px;
   height: 20px;
@@ -159,7 +159,7 @@
   cursor: help;
   padding: 0;
 }
-.http-error-list {
+.error-list {
   margin: 8px 0 0;
   padding-left: 18px;
 }
