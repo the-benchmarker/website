@@ -15,6 +15,7 @@ import {
   describeErrors,
   frameworkKey,
   isLatencyMetric,
+  rankFrameworks,
   selectFrameworks,
   type SelectOption,
 } from "../common";
@@ -22,6 +23,7 @@ import {
   parseAsArrayOf,
   parseAsBoolean,
   parseAsString,
+  parseAsStringLiteral,
   useQueryState,
   useQueryStates,
 } from "nuqs";
@@ -31,6 +33,16 @@ const frameworkOption = (b: Benchmark): SelectOptionFramework => ({
   value: frameworkKey(b),
   label: `${b.language.label} - ${b.framework.label} (${b.framework.version})`,
 });
+
+const SCENARIOS = ["v1", "v2"] as const;
+
+const scenarioOptions = [
+  { value: "", label: "All scenarios" },
+  ...SCENARIOS.map((value) => ({ value, label: `Scenario ${value}` })),
+];
+
+const MEASURED_ROUTES_URL =
+  "https://github.com/the-benchmarker/web-frameworks#measured-routes";
 
 const staticColumns: TableColumn<Benchmark>[] = [
   {
@@ -49,7 +61,10 @@ const staticColumns: TableColumn<Benchmark>[] = [
             <a href={b.framework.website} target="_blank" rel="noreferrer">
               {b.framework.label}
             </a>
-            <span className="result-version">v{b.framework.version}</span>
+            <span className="result-version">
+              v{b.framework.version}
+              {b.framework.specs && ` · scenario ${b.framework.specs}`}
+            </span>
           </div>
           {errors.length > 0 && (
             <button
@@ -99,6 +114,10 @@ function BenchmarkResult({ benchmarks }: Props) {
     "l",
     parseAsArrayOf(parseAsString).withDefault([]),
   );
+  const [scenarioParam, setScenarioParam] = useQueryState(
+    "scenario",
+    parseAsStringLiteral(SCENARIOS),
+  );
   const [metricParam, setMetricParam] = useQueryState("metric");
   const [sortParams, setSortParams] = useQueryStates({
     // Unset means best first, which depends on the metric.
@@ -138,8 +157,15 @@ function BenchmarkResult({ benchmarks }: Props) {
   const comparedMetric =
     metrics.find(({ key }) => key === metricParam) ?? COMPARED_METRICS[0];
 
+  const hasScenarios = useMemo(
+    () => benchmarks.some((b) => b.framework.specs),
+    [benchmarks],
+  );
+  const scenario = hasScenarios ? scenarioParam : null;
+
   const columns = useMemo<TableColumn<Benchmark>[]>(() => {
     const { key, format, round } = comparedMetric;
+    const standings = rankFrameworks(benchmarks, key);
 
     const dynamicColumns = CONCURRENCIES.map((c) => ({
       id: `level${c}`,
@@ -149,7 +175,7 @@ function BenchmarkResult({ benchmarks }: Props) {
         return Number.isFinite(value) ? value : "";
       },
       sortable: true,
-      format: (b: Benchmark) => {
+      cell: (b: Benchmark) => {
         let value: string | number = b[`level${c}` as const][key];
 
         if (!Number.isFinite(value)) return "n/a";
@@ -157,29 +183,42 @@ function BenchmarkResult({ benchmarks }: Props) {
         if (round) value = Math.round(value);
         if (format) value = format(value);
 
-        return value;
+        const { rank, share } = standings[c].get(b.id)!;
+        return (
+          <div className="result-value">
+            {value}
+            <span className="result-standing">
+              #{rank}
+              {share !== undefined && ` · ${share.toFixed(1)}%`}
+            </span>
+          </div>
+        );
       },
       minWidth: "150px",
       right: true,
     }));
 
     return [...staticColumns, ...dynamicColumns];
-  }, [comparedMetric]);
+  }, [benchmarks, comparedMetric]);
 
   const tableData = useMemo(() => {
+    const inScenario = scenario
+      ? benchmarks.filter((b) => b.framework.specs === scenario)
+      : benchmarks;
+
     if (!frameworks.length && !languages.length) {
-      return benchmarks;
+      return inScenario;
     }
 
     const languageValues = new Set(languages.map((l) => l.value));
     const frameworkValues = new Set(frameworks.map((f) => f.value));
 
-    return benchmarks.filter(
+    return inScenario.filter(
       (b) =>
         languageValues.has(b.language.label) ||
         frameworkValues.has(frameworkKey(b)),
     );
-  }, [benchmarks, frameworks, languages]);
+  }, [benchmarks, frameworks, languages, scenario]);
 
   const scrollToTitle = () => {
     document.getElementById("results-title")?.scrollIntoView();
@@ -216,11 +255,13 @@ function BenchmarkResult({ benchmarks }: Props) {
   const clearFilters = () => {
     setFrameworkParams([]);
     setLanguageParams([]);
+    setScenarioParam(null);
   };
 
   const isThroughput = !isLatencyMetric(comparedMetric.key);
   const metricOptions = metrics.map((m) => ({ label: m.title, value: m.key }));
-  const hasFilters = frameworkParams.length > 0 || languageParams.length > 0;
+  const hasFilters =
+    frameworkParams.length > 0 || languageParams.length > 0 || !!scenario;
 
   return (
     <div className="benchmark-view">
@@ -278,6 +319,26 @@ function BenchmarkResult({ benchmarks }: Props) {
               onChange={onFrameworksChange}
             />
           </div>
+          {hasScenarios && (
+            <div className="benchmark-field">
+              <label htmlFor="result-scenario">Scenario</label>
+              <Select
+                inputId="result-scenario"
+                instanceId="result-scenario"
+                onChange={(option) =>
+                  setScenarioParam(
+                    SCENARIOS.find((s) => s === option?.value) ?? null,
+                  )
+                }
+                value={scenarioOptions.find(
+                  ({ value }) => value === (scenario ?? ""),
+                )}
+                options={scenarioOptions}
+                isSearchable={false}
+                classNamePrefix="select"
+              />
+            </div>
+          )}
           <div className="benchmark-field">
             <label htmlFor="result-metric">Metric</label>
             <Select
@@ -380,7 +441,19 @@ function BenchmarkResult({ benchmarks }: Props) {
       </section>
       <p className="benchmark-footnote">
         Each column is a concurrency level: 64, 256, or 512 simultaneous
-        connections. “n/a” means the metric was not reported for this run.
+        connections. Below each value is its rank among all {benchmarks.length}{" "}
+        frameworks
+        {isThroughput && " and its percentage of the highest rate"}, whatever
+        the filters. “n/a” means the metric was not reported for this run.{" "}
+        {hasScenarios && (
+          <>
+            The scenario is the set of routes a framework implements; see{" "}
+            <a href={MEASURED_ROUTES_URL} target="_blank" rel="noreferrer">
+              which of them are measured
+            </a>
+            .{" "}
+          </>
+        )}
         Results describe this benchmark workload; performance in your
         application may differ.
       </p>

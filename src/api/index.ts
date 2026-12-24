@@ -44,6 +44,8 @@ interface Framework {
   version: number | string;
   language: string;
   website: string;
+  /** The benchmark scenario it implements. Older runs do not report it. */
+  specs?: "v1" | "v2";
 }
 
 interface Language {
